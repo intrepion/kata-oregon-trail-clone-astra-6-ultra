@@ -1,0 +1,27 @@
+name: App coverage
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: westward-coverage-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: '24'
+      - name: Install pinned coverage tools
+        run: npm ci --prefix tools/coverage --ignore-scripts --no-audit
+      - name: Report authored application coverage
+        run: node tools/coverage/run.mjs
