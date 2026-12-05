@@ -64,7 +64,7 @@ if (out) {
   try {
     const rawDir = path.join(dir, 'raw');
     fs.mkdirSync(rawDir);
-    const tests = ['tests/game.test.ts', 'tools/coverage/tests/entry.node.mjs', 'tools/coverage/tests/river.node.mjs'];
+    const tests = ['tests/game.test.ts', 'tools/coverage/tests/entry.node.mjs', 'tools/coverage/tests/river.node.mjs', 'tools/coverage/tests/recovery.node.mjs', 'tools/coverage/tests/terminal.node.mjs'];
     for (const test of tests) fs.accessSync(new URL(test, root), fs.constants.R_OK);
     const run = spawnSync(process.execPath, ['--import', fileURLToPath(import.meta.url), '--test', ...tests],
       { cwd: root, stdio: 'inherit', env: { ...process.env, WESTWARD_COVERAGE_DIR: rawDir } });
