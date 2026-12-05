@@ -345,3 +345,41 @@ test("save validation rejects malformed, nonfinite, inconsistent, and future sta
     valid,
   );
 });
+
+test("the river crossing keeps costs, risks and elapsed days distinct", () => {
+  const river = atRiver();
+  assert.ok(river.river);
+  for (const depth of [2.25, 3.5, 5.5]) {
+    const parties = new Map<string, ReturnType<typeof crossRiver>>();
+    for (let seed = 1; seed <= 100 && parties.size < 2; seed++) {
+      const state: GameState = {
+        ...structuredClone(river),
+        seed: seed * 14731,
+        river: {...river.river, depth},
+      };
+      const next = crossRiver(freeze(state), "ford");
+      assert.equal(next.money, state.money);
+      assert.equal(next.day, state.day + 1);
+      assert.equal(next.river, null);
+      assert.ok(next.crossedRivers.includes(state.river!.name));
+      const outcome = next.log.at(-1)?.title;
+      assert.ok(outcome === "Trouble in the current" || outcome === "Safely across");
+      if (outcome === "Trouble in the current") assert.ok(next.wagon < state.wagon);
+      parties.set(outcome, next);
+    }
+    assert.equal(parties.size, 2, "fixed seed sample should include both crossing outcomes");
+  }
+
+  const deep: GameState = {...structuredClone(river), river: {...river.river, depth: 5.5}};
+  const sealed = crossRiver(freeze(deep), "caulk");
+  assert.equal(sealed.day, deep.day + 2);
+  assert.equal(sealed.money, deep.money);
+  assert.equal(sealed.river, null);
+
+  const tooPoor = {...structuredClone(deep), money: 0};
+  const refused = crossRiver(freeze(tooPoor), "ferry");
+  assert.equal(refused.day, tooPoor.day);
+  assert.equal(refused.status, "river");
+  assert.deepEqual(refused.river, tooPoor.river);
+  assert.match(refused.log.at(-1)?.title ?? "", /ferry must be paid/i);
+});
