@@ -383,3 +383,71 @@ test("the river crossing keeps costs, risks and elapsed days distinct", () => {
   assert.deepEqual(refused.river, tooPoor.river);
   assert.match(refused.log.at(-1)?.title ?? "", /ferry must be paid/i);
 });
+
+test("zero seeds fall back to a usable default", () => {
+  assert.equal(createGame({ seed: 0 }).seed, 1848);
+  assert.equal(createGame({ seed: 2 ** 32 }).seed, 1848);
+  const random = Math.random;
+  try {
+    Math.random = () => 0;
+    assert.equal(createGame().seed, 1848);
+  } finally {
+    Math.random = random;
+  }
+});
+
+test("late-season travel distinguishes wind, rain, and a slower snowy trip", () => {
+  function trip(day: number, seed: number) {
+    return travel({ ...createGame({ seed }), day });
+  }
+  assert.equal(trip(160, 1).weather, "Cold rain");
+  assert.equal(trip(160, 123456789).weather, "Prairie wind");
+  assert.equal(trip(190, 123456789).weather, "Cold rain");
+  const snow = trip(190, 1);
+  assert.equal(snow.weather, "Snow flurries");
+  assert.ok(snow.miles < trip(160, 1).miles);
+  assert.ok(snow.members.every((member) => member.health <= 94));
+});
+
+test("a crossing can end before any risks are rolled and a shallow float is safer than deep water", () => {
+  const river = atRiver();
+  const late = crossRiver({ ...river, day: 220 }, "caulk");
+  assert.equal(late.status, "lost");
+  assert.equal(late.day, 221);
+  assert.deepEqual(late.river, river.river);
+  assert.deepEqual(late.crossedRivers, river.crossedRivers);
+  const current = { ...river, seed: 3200 };
+  const shallow = crossRiver({ ...current, river: { ...river.river!, depth: 4 } }, "caulk");
+  const deep = crossRiver({ ...current, river: { ...river.river!, depth: 6 } }, "caulk");
+  assert.equal(shallow.log.at(-1)?.title, "Safely across");
+  assert.equal(deep.log.at(-1)?.title, "Trouble in the current");
+  assert.ok(deep.food < shallow.food);
+});
+
+test("unrecognized shop items do not charge the owner", () => {
+  const state = createGame({ seed: 19 });
+  assert.deepEqual(trade(state, "boat" as never), state);
+});
+
+test("saves require a reachable river and permit a loss at the destination", () => {
+  const state = createGame({ seed: 42 });
+  const river = atRiver();
+  assert.equal(validateSave({ ...river, status: "traveling" }), null);
+  assert.equal(validateSave({ ...river, crossedRivers: [river.river!.name] }), null);
+  assert.equal(validateSave({ ...river, river: null, status: "traveling" }), null);
+  const final = {
+    ...state, status: "lost" as const, miles: TOTAL_MILES,
+    location: "Oregon City", oxen: 0,
+    crossedRivers: LANDMARKS.filter((point) => point.type === "river").map((point) => point.name),
+  };
+  assert.deepEqual(validateSave(final), final);
+  assert.equal(validateSave({ ...final, oxen: 4, status: "traveling" }), null);
+  assert.equal(validateSave({ ...state, status: "unknown" }), null);
+});
+
+test("an unreadable save object is rejected rather than breaking save recovery", () => {
+  const unavailable = Object.defineProperty({}, "version", {
+    get() { throw new Error("Save metadata is unavailable"); },
+  });
+  assert.equal(validateSave(unavailable), null);
+});
