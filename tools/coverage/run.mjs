@@ -13,6 +13,12 @@ const files = ['src/game.ts', 'src/icons.ts', 'src/main.ts'];
 const runtime = new Map();
 const zero = {};
 const out = process.env.WESTWARD_COVERAGE_DIR;
+// Fixture variants evaluate the UI entry point independently while sharing its
+// authored coverage map and normal imports.
+const mainUrl = new URL('src/main.ts', root).href;
+function authoredUrl(url) {
+  return url?.startsWith(mainUrl + '?scenario=') ? mainUrl : url;
+}
 for (const file of files) {
   const url = new URL(file, root);
   const instrumenter = createInstrumenter({
@@ -41,7 +47,7 @@ if (out) {
     resolve(specifier, context, next) {
       const styles = ['./style.css', '@fontsource-variable/dm-sans/wght.css',
         '@fontsource/dm-serif-display/latin-400.css', '@fontsource/dm-serif-display/latin-400-italic.css'];
-      if (context.parentURL === new URL('src/main.ts', root).href && styles.includes(specifier)) {
+      if (authoredUrl(context.parentURL) === mainUrl && styles.includes(specifier)) {
         return { url: 'data:text/javascript,', shortCircuit: true };
       }
       if (context.parentURL?.startsWith('file:') && specifier.startsWith('.') && (!path.extname(specifier) || specifier.endsWith('.js'))) {
@@ -52,7 +58,8 @@ if (out) {
       return next(specifier, context);
     },
     load(url, context, next) {
-      if (runtime.has(url)) return { format: 'module', source: runtime.get(url), shortCircuit: true };
+      const authored = authoredUrl(url);
+      if (runtime.has(authored)) return { format: 'module', source: runtime.get(authored), shortCircuit: true };
       return next(url, context);
     },
   });
@@ -64,7 +71,7 @@ if (out) {
   try {
     const rawDir = path.join(dir, 'raw');
     fs.mkdirSync(rawDir);
-    const tests = ['tests/game.test.ts', 'tools/coverage/tests/entry.node.mjs', 'tools/coverage/tests/river.node.mjs', 'tools/coverage/tests/recovery.node.mjs', 'tools/coverage/tests/terminal.node.mjs'];
+    const tests = ['tests/game.test.ts', 'tools/coverage/tests/entry.node.mjs', 'tools/coverage/tests/river.node.mjs', 'tools/coverage/tests/recovery.node.mjs', 'tools/coverage/tests/terminal.node.mjs', 'tools/coverage/tests/journey.node.mjs'];
     for (const test of tests) fs.accessSync(new URL(test, root), fs.constants.R_OK);
     const run = spawnSync(process.execPath, ['--import', fileURLToPath(import.meta.url), '--test', ...tests],
       { cwd: root, stdio: 'inherit', env: { ...process.env, WESTWARD_COVERAGE_DIR: rawDir } });
